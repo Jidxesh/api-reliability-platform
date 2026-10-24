@@ -1,0 +1,21 @@
+logging:
+  level:
+    dev.jidnesh.arp: DEBUG
+    org.springframework.web: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+spring:
+  mail:
+    # Mailpit from docker-compose; UI at http://localhost:8025
+    host: localhost
+    port: 1025
+
+arp:
+  # One process plays every role locally.
+  role: ${ARP_ROLE:all}
+  jwt:
+    secret: ${ARP_JWT_SECRET:local-dev-only-secret-change-me-0123456789}

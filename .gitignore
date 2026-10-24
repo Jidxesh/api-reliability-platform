@@ -1,0 +1,14 @@
+target/
+*.class
+!.mvn/wrapper/maven-wrapper.jar
+node_modules/
+.next/
+out/
+npm-debug.log*
+.env
+.env.local
+*.pem
+.idea/
+.vscode/
+*.iml
+.DS_Store
