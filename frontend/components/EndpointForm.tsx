@@ -18,7 +18,8 @@ export const DEFAULT_ENDPOINT: EndpointRequest = {
   httpMethod: "GET",
   intervalSeconds: 60,
   timeoutMs: 5000,
-  expectedStatus: 200,
+  expectedStatus: "200",
+  followRedirects: false,
   active: true,
 };
 
@@ -115,21 +116,38 @@ export function EndpointForm({
         <label className="field">
           <span>Expected status</span>
           <input
-            type="number"
-            min={100}
-            max={599}
+            required
+            maxLength={100}
             value={form.expectedStatus}
-            onChange={(e) => set("expectedStatus", Number(e.target.value))}
+            onChange={(e) => set("expectedStatus", e.target.value)}
+            placeholder="200"
+            list="status-presets"
           />
+          <datalist id="status-presets">
+            <option value="200" />
+            <option value="2xx" />
+            <option value="200-399" />
+            <option value="200,204" />
+          </datalist>
+          <small className="muted">A code, class or list: 200 · 2xx · 200-299 · 200,204</small>
         </label>
       </div>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={form.followRedirects ?? false}
+          onChange={(e) => set("followRedirects", e.target.checked)}
+        />
+        Follow redirects
+        <span className="muted small">(up to 5 hops; each hop must also be a public address)</span>
+      </label>
       <label className="checkbox">
         <input type="checkbox" checked={form.active ?? true} onChange={(e) => set("active", e.target.checked)} />
         Monitoring enabled
       </label>
       <p className="muted small">
-        Only public http(s) URLs are allowed. Redirects are not followed, so the expected status must match the
-        first response.
+        Only public http(s) URLs are allowed. Without “Follow redirects”, the expected status must match the first
+        response (e.g. a 301/302).
       </p>
       <div className="actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel}>

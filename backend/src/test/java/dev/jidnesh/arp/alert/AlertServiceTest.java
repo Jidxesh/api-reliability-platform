@@ -52,9 +52,11 @@ class AlertServiceTest {
     void setUp() {
         when(log.channel()).thenReturn(AlertChannel.LOG);
         when(email.channel()).thenReturn(AlertChannel.EMAIL);
+        when(log.appliesTo(any())).thenReturn(true);
+        when(email.appliesTo(any())).thenReturn(true);
         service = new AlertService(List.of(log, email), logs, jdbc, Clock.fixed(NOW, ZoneOffset.UTC));
         AlertMessage msg = new AlertMessage(event.incidentId(), event.type(), "Ada", "ada@example.com", "Payments",
-                "https://pay.example.com", NOW, "Timed out");
+                "https://pay.example.com", NOW, "Timed out", null);
         when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class))).thenReturn(List.of(msg));
         when(logs.findByIncidentIdAndEventTypeAndChannel(any(), any(), any())).thenReturn(Optional.empty());
     }
@@ -67,6 +69,16 @@ class AlertServiceTest {
         verify(email).send(any());
         verify(logs, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers.argThat(
                 l -> l.getStatus() == AlertStatus.SENT && l.getAttempts() == 1));
+    }
+
+    @Test
+    void skipsUnconfiguredChannelsWithoutLogging() throws Exception {
+        when(email.appliesTo(any())).thenReturn(false);
+
+        service.handle(event);
+
+        verify(email, never()).send(any());
+        verify(logs, never()).findByIncidentIdAndEventTypeAndChannel(any(), any(), org.mockito.ArgumentMatchers.eq(AlertChannel.EMAIL));
     }
 
     @Test
@@ -107,7 +119,7 @@ class AlertServiceTest {
     @Test
     void messageMentionsEndpointAndReason() {
         var m = new AlertMessage(UUID.randomUUID(), IncidentEvent.Type.OPENED, "Ada", "a@x", "Payments",
-                "https://pay", NOW, "Timed out");
+                "https://pay", NOW, "Timed out", null);
         assertThat(m.subject()).isEqualTo("[ARP] DOWN: Payments");
         assertThat(m.body()).contains("https://pay").contains("Timed out");
     }

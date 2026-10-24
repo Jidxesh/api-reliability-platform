@@ -18,6 +18,10 @@ public interface EndpointRepository extends JpaRepository<Endpoint, UUID> {
 
     boolean existsByIdAndUserId(UUID id, UUID userId);
 
+    @Modifying
+    @Query(value = "UPDATE monitored_endpoints SET next_check_at = now() WHERE id = :id", nativeQuery = true)
+    int markDueNow(UUID id);
+
     /**
      * Records the outcome of a check. Ignores results older than the one already applied, so
      * out-of-order or replayed events can't roll the status back.

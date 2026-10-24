@@ -567,3 +567,23 @@ select:focus,
     font-size: 1.4rem;
   }
 }
+
+.notice {
+  background: var(--good-bg);
+  color: var(--good);
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.9rem;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  background: var(--surface-2);
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+}
+
+.checkbox .muted {
+  font-weight: 400;
+}

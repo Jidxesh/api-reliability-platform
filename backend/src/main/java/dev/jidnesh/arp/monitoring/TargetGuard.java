@@ -36,7 +36,8 @@ public class TargetGuard {
         this(props.monitoring().allowPrivateTargets(), InetAddress::getAllByName);
     }
 
-    TargetGuard(boolean allowPrivate, Resolver resolver) {
+    /** For tests and tools that need a custom resolver. */
+    public TargetGuard(boolean allowPrivate, Resolver resolver) {
         this.allowPrivate = allowPrivate;
         this.resolver = resolver;
     }

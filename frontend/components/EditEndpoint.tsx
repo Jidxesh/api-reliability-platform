@@ -31,6 +31,7 @@ export function EditEndpoint() {
           intervalSeconds: endpoint.intervalSeconds,
           timeoutMs: endpoint.timeoutMs,
           expectedStatus: endpoint.expectedStatus,
+          followRedirects: endpoint.followRedirects,
           active: endpoint.active,
         }}
         submitLabel="Save changes"

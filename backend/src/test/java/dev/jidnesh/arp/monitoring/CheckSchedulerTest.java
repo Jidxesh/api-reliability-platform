@@ -29,7 +29,8 @@ class CheckSchedulerTest {
     void checkTimestampIsTruncatedToMicrosecondsForCacheAndEvent() {
         // Linux clocks have nanosecond precision; Postgres keeps microseconds.
         Instant nanos = Instant.parse("2026-10-24T12:00:00.123456789Z");
-        DueEndpoint target = new DueEndpoint(UUID.randomUUID(), "https://example.com/", CheckMethod.GET, 1000, 200, 60);
+        DueEndpoint target = new DueEndpoint(UUID.randomUUID(), "https://example.com/", CheckMethod.GET, 1000,
+                StatusMatcher.parse("200"), false, 60);
         HttpCheckExecutor executor = mock(HttpCheckExecutor.class);
         when(executor.check(target)).thenReturn(new CheckOutcome(EndpointStatus.UP, 42, 200, null));
         StatusCache cache = mock(StatusCache.class);

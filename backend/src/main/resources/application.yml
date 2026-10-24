@@ -96,6 +96,9 @@ arp:
     failure-threshold: 2
   alerts:
     email-from: ${ARP_ALERT_EMAIL_FROM:alerts@arp.local}
+  retention:
+    results-days: ${ARP_RETENTION_DAYS:35}
+    interval: 15m
   cors-allowed-origins: ${ARP_CORS_ORIGINS:http://localhost:3000}
   kafka:
     replicas: ${ARP_KAFKA_REPLICAS:1}

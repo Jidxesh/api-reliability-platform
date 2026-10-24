@@ -8,6 +8,7 @@ import type {
   Metrics,
   Page,
   Problem,
+  Settings,
   UserInfo,
 } from "@/types/api";
 
@@ -98,6 +99,7 @@ export const api = {
   updateEndpoint: (id: string, body: EndpointRequest) =>
     request<Endpoint>(`/api/endpoints/${id}`, { method: "PUT", body: json(body) }),
   deleteEndpoint: (id: string) => request<void>(`/api/endpoints/${id}`, { method: "DELETE" }),
+  checkNow: (id: string) => request<void>(`/api/endpoints/${id}/check`, { method: "POST" }),
   metrics: (id: string, hours: number) => request<Metrics>(`/api/endpoints/${id}/metrics?hours=${hours}`),
 
   incidents: (params: { status?: IncidentStatus; endpointId?: string; page?: number; size?: number }) => {
@@ -111,4 +113,8 @@ export const api = {
   resolveIncident: (id: string) => request<void>(`/api/incidents/${id}/resolve`, { method: "POST" }),
 
   dashboard: () => request<DashboardSummary>("/api/dashboard/summary"),
+
+  settings: () => request<Settings>("/api/settings"),
+  updateSettings: (body: Settings) => request<Settings>("/api/settings", { method: "PUT", body: json(body) }),
+  testWebhook: () => request<void>("/api/settings/webhook/test", { method: "POST" }),
 };

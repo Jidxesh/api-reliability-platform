@@ -2,7 +2,9 @@ package dev.jidnesh.arp.endpoint;
 
 import dev.jidnesh.arp.endpoint.dto.EndpointRequest;
 import dev.jidnesh.arp.endpoint.dto.EndpointResponse;
+import dev.jidnesh.arp.exception.ConflictException;
 import dev.jidnesh.arp.exception.NotFoundException;
+import dev.jidnesh.arp.monitoring.StatusMatcher;
 import dev.jidnesh.arp.monitoring.TargetGuard;
 import dev.jidnesh.arp.redis.LatestStatus;
 import dev.jidnesh.arp.redis.StatusCache;
@@ -50,6 +52,7 @@ public class EndpointService {
         Endpoint e = new Endpoint(userId, clock.instant());
         apply(e, req, url);
         e.setActive(req.active() == null || req.active());
+        e.setFollowRedirects(Boolean.TRUE.equals(req.followRedirects()));
         return toResponse(endpoints.saveAndFlush(e), null);
     }
 
@@ -64,12 +67,27 @@ public class EndpointService {
         if (req.active() != null) {
             e.setActive(req.active());
         }
+        if (req.followRedirects() != null) {
+            e.setFollowRedirects(req.followRedirects());
+        }
         Instant now = clock.instant();
         if (scheduleChanged) {
             e.setNextCheckAt(now);
         }
         e.setUpdatedAt(now);
         return toResponse(endpoints.saveAndFlush(e), statusCache.get(id).orElse(null));
+    }
+
+    /**
+     * Makes the endpoint due immediately; the worker picks it up on its next poll (within
+     * {@code arp.monitoring.poll-interval}).
+     */
+    @Transactional
+    public void checkNow(UUID userId, UUID id) {
+        if (!owned(userId, id).isActive()) {
+            throw new ConflictException("Endpoint is paused. Resume it to run checks");
+        }
+        endpoints.markDueNow(id);
     }
 
     @Transactional
@@ -97,7 +115,7 @@ public class EndpointService {
         e.setHttpMethod(req.httpMethod());
         e.setIntervalSeconds(req.intervalSeconds());
         e.setTimeoutMs(req.timeoutMs());
-        e.setExpectedStatus(req.expectedStatus());
+        e.setExpectedStatus(StatusMatcher.parse(req.expectedStatus()).spec());
     }
 
     static EndpointResponse toResponse(Endpoint e, LatestStatus cached) {
@@ -106,7 +124,7 @@ public class EndpointService {
                 && (e.getLastCheckedAt() == null || !cached.checkedAt().isBefore(e.getLastCheckedAt()));
         return new EndpointResponse(
                 e.getId(), e.getName(), e.getUrl(), e.getHttpMethod(), e.getIntervalSeconds(), e.getTimeoutMs(),
-                e.getExpectedStatus(), e.isActive(),
+                e.getExpectedStatus(), e.isFollowRedirects(), e.isActive(),
                 useCache ? cached.status() : e.getCurrentStatus(),
                 useCache ? cached.responseTimeMs() : null,
                 useCache ? cached.statusCode() : null,

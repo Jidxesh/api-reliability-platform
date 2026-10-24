@@ -10,7 +10,8 @@ public record DueEndpoint(
         String url,
         CheckMethod method,
         int timeoutMs,
-        int expectedStatus,
+        StatusMatcher expectedStatus,
+        boolean followRedirects,
         int intervalSeconds
 ) {
 }

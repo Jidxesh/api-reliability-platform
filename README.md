@@ -31,12 +31,18 @@ Kafka decouples check execution from everything downstream.
 
 ### Reliability and safety rules
 
-- **Health rule**: UP only when the response arrives within the timeout with exactly the
-  expected status. Other statuses (including 5xx), timeouts, TLS and connection errors are DOWN.
-  Redirects are not followed.
+- **Health rule**: UP only when the response arrives within the timeout with a status matching
+  the endpoint's spec: an exact code (`200`), a class (`2xx`), a range (`200-299`) or a list
+  (`200,204,3xx`). Anything else, timeouts, TLS and connection errors are DOWN.
+- **Redirects**: not followed unless the endpoint opts in. When it does, each hop (max 5) is
+  resolved by the worker and re-checked by the SSRF guard, and the timeout covers the whole chain.
 - **Incidents**: open after `arp.incidents.failure-threshold` consecutive DOWN results (default 2),
   auto-resolve on the next UP, or resolve manually via the API. A partial unique index guarantees
   at most one open incident per endpoint.
+- **Alerts**: log, email (when SMTP is configured) and an optional per-user webhook. Slack and
+  Discord URLs get their native payload; other URLs receive JSON. Webhook URLs pass the SSRF guard.
+- **Retention**: the processor purges raw check results older than `ARP_RETENTION_DAYS`
+  (default 35) in small batches, using a BRIN index on `checked_at`.
 - **Idempotency**: each check carries a worker-assigned `event_id`; redelivered results are
   dropped. Alerts are tracked per (incident, event, channel) in `alert_logs`, so retries never
   re-send a delivered notification.
@@ -56,10 +62,13 @@ Kafka decouples check execution from everything downstream.
 | GET | `/api/auth/me` | Current user |
 | GET / POST | `/api/endpoints` | List / register endpoints |
 | GET / PUT / DELETE | `/api/endpoints/{id}` | View / update (incl. pause via `active`) / delete |
+| POST | `/api/endpoints/{id}/check` | Run a check now (picked up within the worker poll interval) |
 | GET | `/api/endpoints/{id}/metrics?hours=24` | Uptime, avg/p95 latency, bucketed series, recent checks |
 | GET | `/api/incidents?status=OPEN&endpointId=&page=&size=` | List incidents |
 | POST | `/api/incidents/{id}/resolve` | Resolve manually |
-| GET | `/api/dashboard/summary` | Dashboard statistics |
+| GET | `/api/dashboard/summary` | Dashboard statistics and endpoint rows, in one response |
+| GET / PUT | `/api/settings` | Read / set the incident webhook URL |
+| POST | `/api/settings/webhook/test` | Send a test message to the saved webhook |
 
 Errors use RFC 9457 problem details.
 

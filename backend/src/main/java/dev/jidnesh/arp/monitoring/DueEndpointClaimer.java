@@ -26,7 +26,7 @@ public class DueEndpointClaimer {
                     ORDER BY next_check_at
                     LIMIT :limit
                     FOR UPDATE SKIP LOCKED)
-            RETURNING e.id, e.url, e.http_method, e.timeout_ms, e.expected_status, e.interval_seconds
+            RETURNING e.id, e.url, e.http_method, e.timeout_ms, e.expected_status, e.follow_redirects, e.interval_seconds
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -42,7 +42,8 @@ public class DueEndpointClaimer {
                 rs.getString("url"),
                 CheckMethod.valueOf(rs.getString("http_method")),
                 rs.getInt("timeout_ms"),
-                rs.getInt("expected_status"),
+                StatusMatcher.parse(rs.getString("expected_status")),
+                rs.getBoolean("follow_redirects"),
                 rs.getInt("interval_seconds")));
     }
 }

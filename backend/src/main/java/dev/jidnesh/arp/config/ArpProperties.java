@@ -20,8 +20,16 @@ public record ArpProperties(
         @Valid @NotNull Monitoring monitoring,
         @Valid @NotNull Incidents incidents,
         @Valid @NotNull Alerts alerts,
+        @Valid @NotNull Retention retention,
         @NotNull List<String> corsAllowedOrigins
 ) {
+
+    public record Retention(
+            /* Raw check results older than this are purged. Keep above the longest metrics window (30 days). */
+            @Min(1) @DefaultValue("35") int resultsDays,
+            @NotNull @DefaultValue("15m") Duration interval
+    ) {
+    }
 
     public record Jwt(
             @NotBlank @Size(min = 32, message = "must be at least 32 characters (256 bits)") String secret,

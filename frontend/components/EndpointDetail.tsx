@@ -24,6 +24,7 @@ export function EndpointDetail() {
   const router = useRouter();
   const [hours, setHours] = useState(24);
   const [actionError, setActionError] = useState<Error | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const { data, error, refresh } = usePolling(
     async () => {
@@ -62,11 +63,32 @@ export function EndpointDetail() {
         intervalSeconds: e.intervalSeconds,
         timeoutMs: e.timeoutMs,
         expectedStatus: e.expectedStatus,
+        followRedirects: e.followRedirects,
         active: !e.active,
       });
       await refresh();
     } catch (err) {
       setActionError(err as Error);
+    }
+  }
+
+  async function checkNow() {
+    setActionError(null);
+    setChecking(true);
+    const before = e.lastCheckedAt;
+    try {
+      await api.checkNow(e.id);
+      // The worker picks it up within a couple of seconds; poll briefly for the new result.
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const latest = await api.getEndpoint(e.id);
+        if (latest.lastCheckedAt !== before) break;
+      }
+      await refresh();
+    } catch (err) {
+      setActionError(err as Error);
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -94,12 +116,20 @@ export function EndpointDetail() {
             {e.httpMethod} {e.url}
           </div>
           <div className="muted small">
-            Every {formatInterval(e.intervalSeconds)} · timeout {e.timeoutMs} ms · expects {e.expectedStatus} · last
-            checked {timeAgo(e.lastCheckedAt)}
+            Every {formatInterval(e.intervalSeconds)} · timeout {e.timeoutMs} ms · expects {e.expectedStatus}
+            {e.followRedirects && " · follows redirects"} · last checked {timeAgo(e.lastCheckedAt)}
             {e.lastError && <span className="tone-bad"> · {e.lastError}</span>}
           </div>
         </div>
         <div className="actions">
+          <button
+            className="btn btn-primary"
+            onClick={checkNow}
+            disabled={checking || !e.active}
+            title={e.active ? "Run a check right now" : "Resume monitoring to run checks"}
+          >
+            {checking ? "Checking…" : "Check now"}
+          </button>
           <button className="btn btn-ghost" onClick={toggleActive}>
             {e.active ? "Pause" : "Resume"}
           </button>

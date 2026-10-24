@@ -13,7 +13,8 @@ public record AlertMessage(
         String endpointName,
         String endpointUrl,
         Instant occurredAt,
-        String reason
+        String reason,
+        String webhookUrl
 ) {
 
     public String subject() {

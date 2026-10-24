@@ -54,6 +54,12 @@ public class EndpointController {
         return service.update(user.id(), id, req);
     }
 
+    @PostMapping("/{id}/check")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void checkNow(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {
+        service.checkNow(user.id(), id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id) {

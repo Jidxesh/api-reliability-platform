@@ -18,6 +18,7 @@ public final class TestProps {
                 new ArpProperties.Monitoring(Duration.ofSeconds(1), 10, 10, true),
                 new ArpProperties.Incidents(threshold),
                 new ArpProperties.Alerts("alerts@test"),
+                new ArpProperties.Retention(35, Duration.ofMinutes(15)),
                 List.of("http://localhost:3000"));
     }
 

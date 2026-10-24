@@ -38,7 +38,7 @@ class JwtServiceTest {
         var other = new JwtService(new dev.jidnesh.arp.config.ArpProperties("all",
                 new dev.jidnesh.arp.config.ArpProperties.Jwt("another-secret-another-secret-0123456",
                         java.time.Duration.ofHours(1)),
-                TestProps.defaults().monitoring(), TestProps.defaults().incidents(), TestProps.defaults().alerts(),
+                TestProps.defaults().monitoring(), TestProps.defaults().incidents(), TestProps.defaults().alerts(), TestProps.defaults().retention(),
                 TestProps.defaults().corsAllowedOrigins()), Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(jwt.verify(other.issue(UUID.randomUUID(), "a@b.c"))).isEmpty();
     }

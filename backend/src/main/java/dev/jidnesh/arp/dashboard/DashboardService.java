@@ -11,7 +11,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class DashboardService {
@@ -46,11 +49,15 @@ public class DashboardService {
         }
         Instant from = clock.instant().minus(Duration.ofHours(24));
         var totals = metrics.userSummary(userId, from);
-        var perEndpoint = metrics.perEndpoint(userId, from).stream()
-                .map(s -> new DashboardSummary.EndpointStat(s.endpointId(), s.uptimePercent(), s.avgResponseMs(),
-                        s.checks()))
-                .toList();
+        Map<UUID, MetricsQueries.EndpointStats> stats = metrics.perEndpoint(userId, from).stream()
+                .collect(Collectors.toMap(MetricsQueries.EndpointStats::endpointId, Function.identity()));
+        List<DashboardSummary.Row> rows = all.stream().map(e -> {
+            var s = stats.get(e.id());
+            return s == null
+                    ? new DashboardSummary.Row(e, null, null, 0)
+                    : new DashboardSummary.Row(e, s.uptimePercent(), s.avgResponseMs(), s.checks());
+        }).toList();
         return new DashboardSummary(all.size(), active.size(), up, down, unknown, incidents.countOpen(userId),
-                totals.checks(), totals.uptimePercent(), totals.avgResponseMs(), totals.p95ResponseMs(), perEndpoint);
+                totals.checks(), totals.uptimePercent(), totals.avgResponseMs(), totals.p95ResponseMs(), rows);
     }
 }

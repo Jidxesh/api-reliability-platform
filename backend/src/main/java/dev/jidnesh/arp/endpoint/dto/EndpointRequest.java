@@ -14,7 +14,9 @@ public record EndpointRequest(
         @NotNull CheckMethod httpMethod,
         @NotNull @Min(30) @Max(86400) Integer intervalSeconds,
         @NotNull @Min(100) @Max(30000) Integer timeoutMs,
-        @NotNull @Min(100) @Max(599) Integer expectedStatus,
+        /* e.g. "200", "2xx", "200-299", "200,204". Parsed by StatusMatcher. */
+        @NotBlank @Size(max = 100) String expectedStatus,
+        Boolean followRedirects,
         Boolean active
 ) {
 }

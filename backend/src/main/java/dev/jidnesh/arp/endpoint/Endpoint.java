@@ -49,8 +49,12 @@ public class Endpoint {
     @Column(name = "timeout_ms", nullable = false)
     private int timeoutMs;
 
-    @Column(name = "expected_status", nullable = false)
-    private int expectedStatus;
+    /** Spec such as {@code 200}, {@code 2xx} or {@code 200,204}; see StatusMatcher. */
+    @Column(name = "expected_status", nullable = false, length = 100)
+    private String expectedStatus;
+
+    @Column(name = "follow_redirects", nullable = false)
+    private boolean followRedirects;
 
     @Column(nullable = false)
     private boolean active;
@@ -132,12 +136,20 @@ public class Endpoint {
         this.timeoutMs = timeoutMs;
     }
 
-    public int getExpectedStatus() {
+    public String getExpectedStatus() {
         return expectedStatus;
     }
 
-    public void setExpectedStatus(int expectedStatus) {
+    public void setExpectedStatus(String expectedStatus) {
         this.expectedStatus = expectedStatus;
+    }
+
+    public boolean isFollowRedirects() {
+        return followRedirects;
+    }
+
+    public void setFollowRedirects(boolean followRedirects) {
+        this.followRedirects = followRedirects;
     }
 
     public boolean isActive() {

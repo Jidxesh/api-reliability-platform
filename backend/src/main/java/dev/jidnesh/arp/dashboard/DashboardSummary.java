@@ -1,8 +1,10 @@
 package dev.jidnesh.arp.dashboard;
 
-import java.util.UUID;
+import dev.jidnesh.arp.endpoint.dto.EndpointResponse;
+
 import java.util.List;
 
+/** Everything the dashboard renders, in one response. */
 public record DashboardSummary(
         int totalEndpoints,
         int activeEndpoints,
@@ -14,9 +16,9 @@ public record DashboardSummary(
         Double uptimePercent24h,
         Integer avgResponseMs24h,
         Integer p95ResponseMs24h,
-        List<EndpointStat> endpoints
+        List<Row> endpoints
 ) {
 
-    public record EndpointStat(UUID endpointId, Double uptimePercent24h, Integer avgResponseMs24h, long checks24h) {
+    public record Row(EndpointResponse endpoint, Double uptimePercent24h, Integer avgResponseMs24h, long checks24h) {
     }
 }

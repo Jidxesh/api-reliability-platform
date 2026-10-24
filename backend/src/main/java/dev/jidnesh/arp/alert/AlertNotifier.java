@@ -5,5 +5,10 @@ public interface AlertNotifier {
 
     AlertChannel channel();
 
+    /** Whether this channel is configured for the message's recipient. Unconfigured channels are skipped silently. */
+    default boolean appliesTo(AlertMessage message) {
+        return true;
+    }
+
     void send(AlertMessage message) throws Exception;
 }

@@ -8,6 +8,7 @@ import { useAuth } from "./AuthProvider";
 const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/incidents", label: "Incidents" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

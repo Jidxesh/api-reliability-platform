@@ -43,6 +43,9 @@ public class AlertService {
         }
         RuntimeException failure = null;
         for (AlertNotifier notifier : notifiers) {
+            if (!notifier.appliesTo(message.get())) {
+                continue;
+            }
             AlertLog entry = alertLogs
                     .findByIncidentIdAndEventTypeAndChannel(event.incidentId(), event.type(), notifier.channel())
                     .orElseGet(() -> new AlertLog(event.incidentId(), event.type(), notifier.channel(),
@@ -68,14 +71,15 @@ public class AlertService {
 
     private Optional<AlertMessage> buildMessage(IncidentEvent event) {
         return jdbc.query("""
-                SELECT u.name AS user_name, u.email, e.name AS endpoint_name, e.url
+                SELECT u.name AS user_name, u.email, u.webhook_url, e.name AS endpoint_name, e.url
                   FROM incidents i
                   JOIN monitored_endpoints e ON e.id = i.endpoint_id
                   JOIN users u ON u.id = e.user_id
                  WHERE i.id = :id
                 """, new MapSqlParameterSource("id", event.incidentId()), (rs, n) -> new AlertMessage(
                 event.incidentId(), event.type(), rs.getString("user_name"), rs.getString("email"),
-                rs.getString("endpoint_name"), rs.getString("url"), event.occurredAt(), event.reason()))
+                rs.getString("endpoint_name"), rs.getString("url"), event.occurredAt(), event.reason(),
+                rs.getString("webhook_url")))
                 .stream().findFirst();
     }
 }

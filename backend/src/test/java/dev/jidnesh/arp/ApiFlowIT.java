@@ -3,6 +3,7 @@ package dev.jidnesh.arp;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import dev.jidnesh.arp.retention.ResultRetentionJob;
 import dev.jidnesh.arp.support.IntegrationTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,7 +18,9 @@ import org.springframework.web.client.RestClient;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +35,7 @@ class ApiFlowIT extends IntegrationTest {
 
     private static HttpServer stub;
     private static final AtomicInteger stubStatus = new AtomicInteger(200);
+    private static final List<String> webhookBodies = new CopyOnWriteArrayList<>();
 
     @LocalServerPort
     int port;
@@ -46,6 +50,16 @@ class ApiFlowIT extends IntegrationTest {
             ex.sendResponseHeaders(stubStatus.get(), -1);
             ex.close();
         });
+        stub.createContext("/moved", ex -> {
+            ex.getResponseHeaders().add("Location", "/health");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+        });
+        stub.createContext("/webhook", ex -> {
+            webhookBodies.add(new String(ex.getRequestBody().readAllBytes()));
+            ex.sendResponseHeaders(204, -1);
+            ex.close();
+        });
         stub.start();
     }
 
@@ -58,10 +72,14 @@ class ApiFlowIT extends IntegrationTest {
     void monitorsEndpointOpensAndResolvesIncident() throws Exception {
         String token = register("alice-" + UUID.randomUUID() + "@example.com");
         RestClient api = client(token);
+        api.put().uri("/api/settings").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("webhookUrl", stubBase() + "/webhook")).retrieve().toBodilessEntity();
+        assertThat(status(api.post().uri("/api/settings/webhook/test"))).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(webhookBodies).anyMatch(b -> b.contains("TEST"));
 
         JsonNode created = json(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("name", "Stub", "url", stubUrl(), "httpMethod", "GET", "intervalSeconds", 30,
-                        "timeoutMs", 2000, "expectedStatus", 200))
+                        "timeoutMs", 2000, "expectedStatus", "200"))
                 .retrieve().body(String.class));
         String id = created.get("id").asText();
 
@@ -79,6 +97,9 @@ class ApiFlowIT extends IntegrationTest {
             assertThat(page.get("totalItems").asInt()).isEqualTo(1);
             assertThat(page.get("items").get(0).get("failureReason").asText()).contains("503");
         });
+        // The incident reached the user's webhook via Kafka and the alert consumer.
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+                assertThat(webhookBodies).anyMatch(b -> b.contains("\"OPENED\"") && b.contains("Stub")));
 
         // Recovery auto-resolves.
         stubStatus.set(200);
@@ -99,13 +120,68 @@ class ApiFlowIT extends IntegrationTest {
     }
 
     @Test
+    void followsRedirectsAndMatchesStatusRangesOnCheckNow() throws Exception {
+        RestClient api = client(register("r-" + UUID.randomUUID() + "@example.com"));
+        String moved = stubBase() + "/moved";
+
+        JsonNode plain = json(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", "No follow", "url", moved, "httpMethod", "GET", "intervalSeconds", 3600,
+                        "timeoutMs", 2000, "expectedStatus", "2XX"))
+                .retrieve().body(String.class));
+        assertThat(plain.get("expectedStatus").asText()).isEqualTo("2xx");
+        JsonNode follow = json(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", "Follow", "url", moved, "httpMethod", "GET", "intervalSeconds", 3600,
+                        "timeoutMs", 2000, "expectedStatus", "200,204", "followRedirects", true))
+                .retrieve().body(String.class));
+        assertThat(follow.get("followRedirects").asBoolean()).isTrue();
+        String plainId = plain.get("id").asText();
+        String followId = follow.get("id").asText();
+
+        // New endpoints are due immediately: without following, the 302 fails "2xx"; with it, 200 passes.
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(endpoint(api, plainId).get("status").asText()).isEqualTo("DOWN");
+            assertThat(endpoint(api, followId).get("status").asText()).isEqualTo("UP");
+        });
+
+        // "Check now" triggers another check long before the 1h interval.
+        String before = endpoint(api, followId).get("lastCheckedAt").asText();
+        assertThat(status(api.post().uri("/api/endpoints/{id}/check", followId))).isEqualTo(HttpStatus.ACCEPTED);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                assertThat(endpoint(api, followId).get("lastCheckedAt").asText()).isNotEqualTo(before));
+
+        assertThat(status(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", "Bad spec", "url", moved, "httpMethod", "GET", "intervalSeconds", 60,
+                        "timeoutMs", 1000, "expectedStatus", "2x"))))
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Autowired
+    ResultRetentionJob retention;
+
+    @Test
+    void retentionPurgesOnlyExpiredResults() throws Exception {
+        RestClient api = client(register("p-" + UUID.randomUUID() + "@example.com"));
+        String id = json(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", "Old", "url", stubUrl(), "httpMethod", "GET", "intervalSeconds", 3600,
+                        "timeoutMs", 1000, "expectedStatus", "200", "active", false))
+                .retrieve().body(String.class)).get("id").asText();
+        jdbc.update("INSERT INTO monitoring_results (event_id, endpoint_id, checked_at, status) VALUES "
+                + "(gen_random_uuid(), ?::uuid, now() - interval '40 days', 'UP'), "
+                + "(gen_random_uuid(), ?::uuid, now() - interval '1 day', 'UP')", id, id);
+
+        assertThat(retention.purge()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM monitoring_results WHERE endpoint_id = ?::uuid",
+                Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
     void usersCannotSeeOrModifyEachOthersEndpoints() throws Exception {
         RestClient alice = client(register("a-" + UUID.randomUUID() + "@example.com"));
         RestClient bob = client(register("b-" + UUID.randomUUID() + "@example.com"));
 
         String id = json(alice.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("name", "Private", "url", stubUrl(), "httpMethod", "GET", "intervalSeconds", 60,
-                        "timeoutMs", 1000, "expectedStatus", 200))
+                        "timeoutMs", 1000, "expectedStatus", "200"))
                 .retrieve().body(String.class)).get("id").asText();
 
         assertThat(status(bob.get().uri("/api/endpoints/{id}", id))).isEqualTo(HttpStatus.NOT_FOUND);
@@ -123,11 +199,11 @@ class ApiFlowIT extends IntegrationTest {
         RestClient api = client(register("c-" + UUID.randomUUID() + "@example.com"));
         assertThat(status(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("name", "Bad", "url", "ftp://example.com", "httpMethod", "GET",
-                        "intervalSeconds", 60, "timeoutMs", 1000, "expectedStatus", 200))))
+                        "intervalSeconds", 60, "timeoutMs", 1000, "expectedStatus", "200"))))
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(status(api.post().uri("/api/endpoints").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("name", "Too fast", "url", stubUrl(), "httpMethod", "GET",
-                        "intervalSeconds", 1, "timeoutMs", 1000, "expectedStatus", 200))))
+                        "intervalSeconds", 1, "timeoutMs", 1000, "expectedStatus", "200"))))
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
@@ -163,7 +239,15 @@ class ApiFlowIT extends IntegrationTest {
         return mapper.readTree(body);
     }
 
+    private JsonNode endpoint(RestClient api, String id) throws Exception {
+        return json(api.get().uri("/api/endpoints/{id}", id).retrieve().body(String.class));
+    }
+
+    private static String stubBase() {
+        return "http://127.0.0.1:" + stub.getAddress().getPort();
+    }
+
     private static String stubUrl() {
-        return "http://127.0.0.1:" + stub.getAddress().getPort() + "/health";
+        return stubBase() + "/health";
     }
 }

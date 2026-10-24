@@ -23,7 +23,9 @@ export interface Endpoint {
   httpMethod: CheckMethod;
   intervalSeconds: number;
   timeoutMs: number;
-  expectedStatus: number;
+  /** e.g. "200", "2xx", "200-299", "200,204" */
+  expectedStatus: string;
+  followRedirects: boolean;
   active: boolean;
   status: EndpointStatus;
   lastResponseTimeMs: number | null;
@@ -40,7 +42,8 @@ export interface EndpointRequest {
   httpMethod: CheckMethod;
   intervalSeconds: number;
   timeoutMs: number;
-  expectedStatus: number;
+  expectedStatus: string;
+  followRedirects?: boolean;
   active?: boolean;
 }
 
@@ -112,11 +115,15 @@ export interface DashboardSummary {
   avgResponseMs24h: number | null;
   p95ResponseMs24h: number | null;
   endpoints: {
-    endpointId: string;
+    endpoint: Endpoint;
     uptimePercent24h: number | null;
     avgResponseMs24h: number | null;
     checks24h: number;
   }[];
+}
+
+export interface Settings {
+  webhookUrl: string | null;
 }
 
 /** RFC 9457 problem detail returned by the API on errors. */

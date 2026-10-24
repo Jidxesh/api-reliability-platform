@@ -9,20 +9,14 @@ import { StatCard } from "./StatCard";
 import { StatusBadge } from "./StatusBadge";
 
 export function Dashboard() {
-  const { data, error } = usePolling(
-    async () => {
-      const [summary, endpoints] = await Promise.all([api.dashboard(), api.listEndpoints()]);
-      return { summary, endpoints };
-    },
-    10_000,
-  );
+  // One request carries the stats and the endpoint rows.
+  const { data: summary, error } = usePolling(() => api.dashboard(), 10_000);
 
-  if (!data) {
+  if (!summary) {
     return error ? <ErrorBanner error={error} /> : <div className="muted">Loading dashboard…</div>;
   }
 
-  const { summary, endpoints } = data;
-  const stats = new Map(summary.endpoints.map((e) => [e.endpointId, e]));
+  const rows = summary.endpoints;
   const uptimeTone =
     summary.uptimePercent24h == null ? undefined : summary.uptimePercent24h >= 99 ? "good" : summary.uptimePercent24h >= 95 ? "warn" : "bad";
 
@@ -67,7 +61,7 @@ export function Dashboard() {
           <h2>Endpoints</h2>
           <span className="muted small">Refreshes every 10s</span>
         </div>
-        {endpoints.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="empty">
             <p>No endpoints yet.</p>
             <Link href="/endpoints/new" className="btn btn-primary">
@@ -89,8 +83,7 @@ export function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {endpoints.map((e) => {
-                  const s = stats.get(e.id);
+                {rows.map(({ endpoint: e, ...s }) => {
                   return (
                     <tr key={e.id}>
                       <td>
@@ -108,8 +101,8 @@ export function Dashboard() {
                         {e.url}
                       </td>
                       <td className="num">{formatMs(e.lastResponseTimeMs)}</td>
-                      <td className="num">{formatMs(s?.avgResponseMs24h)}</td>
-                      <td className="num">{formatPercent(s?.uptimePercent24h)}</td>
+                      <td className="num">{formatMs(s.avgResponseMs24h)}</td>
+                      <td className="num">{formatPercent(s.uptimePercent24h)}</td>
                       <td className="hide-mobile muted">{timeAgo(e.lastCheckedAt)}</td>
                     </tr>
                   );
