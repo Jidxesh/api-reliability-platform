@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -107,7 +108,10 @@ public class CheckScheduler implements SchedulingConfigurer {
     void run(DueEndpoint target) {
         try {
             CheckOutcome outcome = executor.check(target);
-            var event = new CheckResultEvent(UUID.randomUUID(), target.id(), clock.instant(), outcome.status(),
+            // Postgres stores microseconds; truncating here keeps the cached and persisted
+            // timestamps identical, so freshness comparisons between them are exact.
+            var checkedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            var event = new CheckResultEvent(UUID.randomUUID(), target.id(), checkedAt, outcome.status(),
                     outcome.responseTimeMs(), outcome.statusCode(), outcome.error());
             record(outcome);
             statusCache.put(target.id(), new LatestStatus(outcome.status(), outcome.responseTimeMs(),
