@@ -1,0 +1,20 @@
+name: Keep backend awake
+
+# Render's free tier sleeps a web service after 15 idle minutes, which would also
+# pause endpoint checks. Pinging it every 10 minutes keeps it running; one service
+# 24/7 fits inside Render's 750 free instance hours a month.
+# Set the repository variable BACKEND_URL (Settings > Secrets and variables >
+# Actions > Variables) to the Render URL to enable it.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.BACKEND_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "${{ vars.BACKEND_URL }}/actuator/health/liveness"

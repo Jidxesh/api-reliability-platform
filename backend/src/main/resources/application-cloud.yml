@@ -1,0 +1,41 @@
+# Hosted free-tier deployment: one small instance running every role, managed
+# Postgres (e.g. Neon), Redis over TLS (e.g. Upstash or Render Key Value) and
+# Kafka over TLS with client certificates (e.g. Aiven). Activate with
+# SPRING_PROFILES_ACTIVE=cloud. All secrets come from environment variables.
+
+spring:
+  datasource:
+    # Include ?sslmode=require in DB_URL for hosted Postgres.
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+
+  data:
+    redis:
+      # redis:// or rediss:// (TLS) URL, credentials included.
+      url: ${REDIS_URL}
+      lettuce:
+        pool:
+          max-active: 4
+          max-idle: 2
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
+    security:
+      protocol: SSL
+    properties:
+      ssl.endpoint.identification.algorithm: https
+      ssl.truststore.type: PEM
+      ssl.truststore.certificates: ${KAFKA_CA_CERT}
+      ssl.keystore.type: PEM
+      ssl.keystore.certificate.chain: ${KAFKA_ACCESS_CERT}
+      ssl.keystore.key: ${KAFKA_ACCESS_KEY}
+
+arp:
+  role: ${ARP_ROLE:all}
+  monitoring:
+    batch-size: 20
+    max-concurrency: 20
+  kafka:
+    replicas: ${ARP_KAFKA_REPLICAS:2}
+    max-partitions: ${ARP_KAFKA_MAX_PARTITIONS:2}

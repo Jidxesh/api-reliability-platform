@@ -74,7 +74,7 @@ management:
       application: ${spring.application.name}
 
 server:
-  port: 8080
+  port: ${PORT:8080}
   shutdown: graceful
   error:
     include-stacktrace: never

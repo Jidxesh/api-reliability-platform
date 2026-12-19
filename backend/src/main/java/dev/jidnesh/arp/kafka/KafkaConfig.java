@@ -17,9 +17,17 @@ import org.springframework.util.backoff.ExponentialBackOff;
 public class KafkaConfig {
 
     private final int replicas;
+    private final int maxPartitions;
 
-    public KafkaConfig(@Value("${arp.kafka.replicas:1}") int replicas) {
+    /**
+     * @param maxPartitions caps each topic's partition count, for hosted plans that limit
+     *     partitions (free tiers). Non-positive means no cap.
+     */
+    public KafkaConfig(
+            @Value("${arp.kafka.replicas:1}") int replicas,
+            @Value("${arp.kafka.max-partitions:0}") int maxPartitions) {
         this.replicas = replicas;
+        this.maxPartitions = maxPartitions;
     }
 
     @Bean
@@ -45,6 +53,7 @@ public class KafkaConfig {
     }
 
     private NewTopic topic(String name, int partitions) {
-        return TopicBuilder.name(name).partitions(partitions).replicas(replicas).build();
+        int effective = maxPartitions > 0 ? Math.min(partitions, maxPartitions) : partitions;
+        return TopicBuilder.name(name).partitions(effective).replicas(replicas).build();
     }
 }
